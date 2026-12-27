@@ -1,0 +1,40 @@
+/* stylelint-disable import-notation */
+@import "tailwindcss";
+@import "@heroui/styles";
+/* stylelint-enable import-notation */
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+
+  #root {
+    height: 100%;
+  }
+
+  /* Default HeroUI theme (light). Customize per-project here. */
+  :root,
+  .light,
+  [data-theme="light"] {
+    --radius: 0.625rem;
+  }
+
+  /* Dark mode: HeroUI defaults */
+  .dark,
+  [data-theme="dark"] {
+    /* Palette overrides for dark mode go here */
+  }
+
+  /* Automatically apply dark palette when browser prefers dark mode and no
+     explicit theme class has been set (progressive enhancement before JS runs) */
+  @media (prefers-color-scheme: dark) {
+    :root:not(.light, [data-theme="light"]) {
+      /* Palette overrides for dark mode go here */
+    }
+  }
+}

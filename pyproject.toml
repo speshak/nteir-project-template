@@ -1,0 +1,126 @@
+[project]
+name = "template"
+version = "0.1.0"
+description = "A self-hosted web application (Python backend + React/HeroUI frontend)"
+readme = "README.md"
+requires-python = ">=3.15"
+license = {text = "MIT"}
+dependencies = [
+    "flask>=3.0.0",
+    "werkzeug>=3.1.4",
+    "sqlalchemy>=2.0.0",
+    "alembic>=1.13.0",
+    # Loaded implicitly by the Flask CLI to read .env for local development.
+    "python-dotenv>=1.0.0",
+    "flask-cors",
+    "flask-sqlalchemy>=3.1.1",
+    "flask-migrate>=4.1.0",
+    "flask-talisman>=1.1.0",
+    "flask-limiter>=3.5.0",
+    "psycopg[binary]>=3.2.0",
+    "bcrypt>=5.0.0",
+    "pyjwt[crypto]>=2.10.1",
+    "gunicorn>=23.0.0",
+    "requests>=2.32.5",
+    "pydantic[email]>=2.12.5",
+    "prometheus-client>=0.25.0",
+]
+
+[project.optional-dependencies]
+# Development dependencies (also referenced by CI via `uv sync --extra dev`).
+dev = [
+    "ruff",
+    "pytest",
+    "pytest-cov",
+    "pytest-random-order",
+    "ty",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["server"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py315"
+
+# Exclude directories
+exclude = [
+    ".git",
+    "__pycache__",
+    ".eggs",
+    "*.egg",
+    "build",
+    "dist",
+    ".venv",
+    "venv",
+    "env",
+]
+
+[tool.ruff.lint]
+# Enable pycodestyle (E), Pyflakes (F), and isort (I) rules
+select = ["E", "F", "I"]
+
+# Ignore rules that conflict with ruff format or are too strict
+ignore = [
+    "E203",  # whitespace before ':' (not needed with ruff format)
+    "E501",  # line too long (handled by ruff format)
+    "E402",  # module level import not at top of file
+    "F401",  # imported but unused
+    "F841",  # local variable assigned but never used
+    "E722",  # bare except
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Allow unused imports in __init__.py files
+"__init__.py" = ["F401"]
+# Allow undefined names in models due to SQLAlchemy string-based forward references
+"server/models/*.py" = ["F821"]
+
+[tool.ruff.lint.isort]
+# Use isort profile compatible with ruff format
+known-first-party = ["server"]
+
+[tool.ruff.format]
+# Use double quotes for strings (default)
+quote-style = "double"
+
+# Indent with spaces
+indent-style = "space"
+
+# Respect magic trailing commas
+skip-magic-trailing-comma = false
+
+# Format docstrings
+docstring-code-format = true
+
+[tool.ty.environment]
+# Python type checking configuration
+python-version = "3.15"
+
+[tool.ty.rules]
+# Suppress warnings for known issues
+# unsupported-base: Flask-SQLAlchemy's db.Model has typing issues
+unsupported-base = "ignore"
+
+[tool.ty.src]
+# Exclude patterns for type checking
+exclude = [
+    ".git",
+    "__pycache__",
+    ".eggs",
+    "*.egg",
+    "build",
+    "dist",
+    ".venv",
+    "venv",
+    "env",
+    "migrations",  # Alembic migration files don't need strict type checking
+    "tests",       # Test files excluded from type checking
+]
+
+[tool.pytest.ini_options]
+testpaths = ["server/tests"]

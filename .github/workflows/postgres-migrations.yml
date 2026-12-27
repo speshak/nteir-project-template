@@ -1,0 +1,185 @@
+---
+name: Postgres Migrations
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'migrations/**'
+      - 'server/models/**'
+      - '.github/workflows/postgres-migrations.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'migrations/**'
+      - 'server/models/**'
+      - '.github/workflows/postgres-migrations.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # These jobs import the app outside development/testing, so the fail-closed
+  # SECRET_KEY check (server/__init__.py) would reject the well-known default
+  # and abort `flask db upgrade`. Supply a throwaway non-default key; migrations
+  # never sign anything with it. Users following the README are unaffected:
+  # `cp .env.example .env` sets FLASK_ENV=development, where the default only
+  # warns.
+  SECRET_KEY: ci-migration-dummy-key-0f5c9a3b7d2e4f618a8c3d5e7f901b2d
+
+jobs:
+  # Test migrations on a fresh database (new installation scenario)
+  validate-fresh-migrations:
+    runs-on: ubicloud-standard-2
+
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+        env:
+          POSTGRES_USER: migrationtest
+          POSTGRES_PASSWORD: migrationtest
+          POSTGRES_DB: migrationtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U migrationtest -d migrationtest"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.15'
+
+      - name: Install the latest version of uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: |
+          uv sync --extra dev
+
+      - name: Run migrations against fresh Postgres database
+        env:
+          DATABASE_URL: postgresql+psycopg://migrationtest:migrationtest@localhost:5432/migrationtest
+        run: |
+          echo "Testing fresh database migration (simulates new installation)..."
+          FLASK_APP=server uv run flask db upgrade
+
+      - name: Verify migration status
+        env:
+          DATABASE_URL: postgresql+psycopg://migrationtest:migrationtest@localhost:5432/migrationtest
+        run: |
+          FLASK_APP=server uv run flask db current
+
+  # Test migrations from the last release (production upgrade scenario)
+  validate-upgrade-migrations:
+    runs-on: ubicloud-standard-2
+
+    services:
+      postgres:
+        image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+        env:
+          POSTGRES_USER: migrationtest
+          POSTGRES_PASSWORD: migrationtest
+          POSTGRES_DB: migrationtest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U migrationtest -d migrationtest"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0  # Need full history to access tags
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.15'
+
+      - name: Install the latest version of uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+
+      - name: Find latest release tag
+        id: get-tag
+        run: |
+          # Get the latest version tag (v1.x.x format)
+          LATEST_TAG=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          echo "latest_tag=$LATEST_TAG" >> "$GITHUB_OUTPUT"
+          echo "Latest production release: $LATEST_TAG"
+
+      - name: Checkout last release and apply migrations
+        env:
+          DATABASE_URL: postgresql+psycopg://migrationtest:migrationtest@localhost:5432/migrationtest
+        run: |
+          LATEST_TAG="${{ steps.get-tag.outputs.latest_tag }}"
+
+          if [ -z "$LATEST_TAG" ]; then
+            echo "No release tags found. Skipping upgrade test."
+            echo "This is expected for the first release."
+            exit 0
+          fi
+
+          echo "Testing upgrade path from production release: $LATEST_TAG"
+
+          # Checkout the last release
+          git checkout "$LATEST_TAG"
+
+          # Install dependencies for that version
+          uv sync --extra dev
+
+          # Apply migrations up to that release
+          echo "Applying migrations from $LATEST_TAG..."
+          FLASK_APP=server uv run flask db upgrade
+
+          # Verify and show current revision
+          echo "Database is now at:"
+          FLASK_APP=server uv run flask db current
+
+      - name: Upgrade to current branch migrations
+        env:
+          DATABASE_URL: postgresql+psycopg://migrationtest:migrationtest@localhost:5432/migrationtest
+          TESTING_REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          LATEST_TAG="${{ steps.get-tag.outputs.latest_tag }}"
+
+          if [ -z "$LATEST_TAG" ]; then
+            echo "No upgrade test needed (no previous release)."
+            exit 0
+          fi
+
+          echo "Now testing upgrade to current branch..."
+
+          # Return to the branch being tested
+          git checkout "${TESTING_REF}"
+
+          # Reinstall dependencies for current branch
+          uv sync --extra dev
+
+          # Apply new migrations
+          echo "Applying new migrations..."
+          FLASK_APP=server uv run flask db upgrade
+
+          # Verify final state
+          echo "After upgrade, database is at:"
+          FLASK_APP=server uv run flask db current
+
+          echo "✓ Successfully upgraded from $LATEST_TAG to current branch"

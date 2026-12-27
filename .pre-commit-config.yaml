@@ -1,0 +1,58 @@
+# Pre-commit configuration for local development
+# This file is used for local pre-commit hooks only.
+---
+default_install_hook_types:
+  - pre-commit
+  - commit-msg
+
+repos:
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v4.5.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+        args: []
+  - repo: https://github.com/pre-commit/pre-commit-hooks.git
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+        exclude: Makefile
+      - id: check-merge-conflict
+      - id: no-commit-to-branch
+        args: [--branch, main]  # main is protect in GitHub, so a commit can't be pushed
+  - repo: https://github.com/koalaman/shellcheck-precommit
+    rev: v0.12.0
+    hooks:
+      - id: shellcheck
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [ --fix ]
+      - id: ruff-format
+  - repo: https://github.com/EbodShojaei/bake.git
+    rev: v1.5.0
+    hooks:
+      - id: mbake-validate
+      - id: mbake-format
+  - repo: https://github.com/renovatebot/pre-commit-hooks
+    rev: 45.56.2
+    hooks:
+      - id: renovate-config-validator
+  - repo: https://github.com/hadolint/hadolint
+    rev: v2.17.0
+    hooks:
+      - id: hadolint
+  - repo: https://github.com/bridgecrewio/checkov.git
+    rev: 3.4.18
+    hooks:
+      - id: checkov
+  - repo: https://github.com/thibaudcolas/pre-commit-stylelint
+    rev: v18.3.0
+    hooks:
+      - id: stylelint
+  - repo: https://github.com/rhysd/actionlint.git
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
